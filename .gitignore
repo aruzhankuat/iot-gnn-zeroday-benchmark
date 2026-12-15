@@ -1,10 +1,14 @@
 .venv/
 __pycache__/
 *.pyc
+
 data/
+
 docker_results/
+
 results/reproduction/
 results/bot_iot/
+
 paper/*.aux
 paper/*.log
 paper/*.out
