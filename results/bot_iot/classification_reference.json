@@ -1,0 +1,5 @@
+{
+  "data_sha256": "ef4a99f12fd7b28027d2e9d7e0a3be0021e7ab2e07ff8d51cdfe76ce64a9a1a6",
+  "predictions_sha256": "d2fe473112776f8f7c55c172586e85bea868986fe974f679267462ab08da9bc5",
+  "canonicalization": "pandas read_csv, sort family/model/row_id, to_csv(index=False, lineterminator=LF)"
+}

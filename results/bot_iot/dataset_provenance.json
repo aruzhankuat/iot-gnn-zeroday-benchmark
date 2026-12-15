@@ -1,0 +1,50 @@
+{
+  "source": "BoT-IoT official CSVs (user supplied)",
+  "files": [
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_1.csv",
+      "sha256": "3940b549851ac2ce0335f3075c8308b060ecfea8973b104060e5e30867c438e3"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_2.csv",
+      "sha256": "1f87b8f1528a3357c9fb74d9d728d798f1996441805c668675cb82403c73d168"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_3.csv",
+      "sha256": "3f05d6827ece70b38d4fd90a9ae3a94a549bc8884fd990be1326f263cc29a747"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_4.csv",
+      "sha256": "ba7f6b36638246d0fde33a0ba31a0d243bfa700b1e71aebfae7e0346c076a8c9"
+    }
+  ],
+  "seed": 42,
+  "cap_per_subtype": 2000,
+  "valid_input_rows": {
+    "dos/http": 1485,
+    "dos/tcp": 615800,
+    "dos/udp": 1032975,
+    "ddos/http": 989,
+    "ddos/tcp": 977380,
+    "ddos/udp": 948255,
+    "benign": 477,
+    "reconnaissance/os_fingerprint": 17914,
+    "reconnaissance/service_scan": 73168,
+    "theft/data_exfiltration": 6,
+    "theft/keylogging": 73
+  },
+  "output_counts": {
+    "reconnaissance/service_scan": 1997,
+    "ddos/tcp": 1996,
+    "dos/tcp": 1987,
+    "dos/udp": 1987,
+    "ddos/udp": 1984,
+    "reconnaissance/os_fingerprint": 1980,
+    "dos/http": 1485,
+    "ddos/http": 989,
+    "benign": 477,
+    "theft/keylogging": 73,
+    "theft/data_exfiltration": 6
+  },
+  "sampling": "uniform random priority per subtype; duplicate sampled rows removed; timestamps sorted"
+}

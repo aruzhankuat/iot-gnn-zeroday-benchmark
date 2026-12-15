@@ -1,0 +1,1 @@
+Descriptive paired fold effects only. BoT-IoT category/subcategory holdouts are not independent attack families. Training sets overlap and benign test rows are reused. Five timing repeats per model and fold characterize execution variability, not independent samples. No confirmatory p-value is claimed.

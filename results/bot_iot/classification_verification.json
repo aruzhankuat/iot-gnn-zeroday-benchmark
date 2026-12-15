@@ -1,0 +1,8 @@
+{
+  "status": "PASS",
+  "data_sha256": "ef4a99f12fd7b28027d2e9d7e0a3be0021e7ab2e07ff8d51cdfe76ce64a9a1a6",
+  "folds": 10,
+  "model_fold_checks": 50,
+  "prediction_checks": 81970,
+  "scope": "fresh model fitting; same normalized input; classification only; no latency or memory repeat; not independent data preparation or Docker"
+}

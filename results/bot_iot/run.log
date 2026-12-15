@@ -1,0 +1,30 @@
+Fold: ddos/http train 13781 test 1180
+Fold: ddos/tcp train 12774 test 2187
+Fold: ddos/udp train 12786 test 2175
+Fold: dos/http train 13285 test 1676
+Fold: dos/tcp train 12783 test 2178
+Fold: dos/udp train 12783 test 2178
+Fold: reconnaissance/os_fingerprint train 12790 test 2171
+Fold: reconnaissance/service_scan train 12773 test 2188
+Fold: theft/data_exfiltration train 14764 test 197
+Fold: theft/keylogging train 14697 test 264
+Saved /mnt/data/full_bot_results
+                   f1  macro_f1  precision  recall     fpr  head_ms  total_ms  head_bytes  serialized_bytes
+model                                                                                                      
+Flat-LR        0.8097    0.4487     0.7549  0.9993  0.9534   0.0190    1.9362        20.0             757.0
+Random Forest  0.9300    0.9118     0.9169  0.9759  0.0560   7.7776    9.7754         NaN          318676.0
+Graph-1hop     0.8119    0.4758     0.7578  0.9992  0.9241   0.0218   12.5251        20.0             757.0
+Graph-FP32     0.8108    0.4767     0.7574  0.9822  0.9220   0.0217   12.1027        20.0             757.0
+Graph-INT8     0.8108    0.4767     0.7574  0.9822  0.9220   0.0643   12.8454        16.0             820.0
+                               f1_gain  f1_drop  total_latency_ratio
+family                                                              
+ddos/http                       0.0025      0.0               0.8864
+ddos/tcp                        0.0014      0.0               1.1761
+ddos/udp                        0.0014      0.0               0.9610
+dos/http                        0.0018      0.0               0.9551
+dos/tcp                         0.0014      0.0               1.3034
+dos/udp                         0.0014      0.0               0.9221
+reconnaissance/os_fingerprint  -0.0016      0.0               1.1685
+reconnaissance/service_scan     0.0021      0.0               1.1961
+theft/data_exfiltration        -0.0083      0.0               0.7727
+theft/keylogging                0.0082      0.0               1.2525
