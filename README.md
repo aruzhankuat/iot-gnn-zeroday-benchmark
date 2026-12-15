@@ -37,6 +37,7 @@ mkdir -p input output
 cp data/bot_iot.csv input/
 docker build -t p375-bot-iot .
 set -o pipefail
+
 docker run --rm --cpus=1 --memory=512m --memory-swap=512m \
   -v "$PWD/input:/app/input:ro" \
   -v "$PWD/results/bot_iot:/app/reference:ro" \
@@ -54,6 +55,7 @@ Download the four full-feature 5% CSVs from the [official UNSW dataset page](htt
 ```bash
 python prepare_data.py --input "data/raw/*.csv" --output data/bot_iot.csv --cap 2000
 python run_all.py --csv data/bot_iot.csv --out results/bot_iot_reproduction --repeats 30
+python verify_bot_iot.py --candidate results/bot_iot_reproduction
 ```
 
 Keep the published `results/bot_iot/` and `results/synthetic/` references unchanged. The real-data output directory includes individual predictions; keep it private. Run `python verify_bot_iot.py --candidate results/bot_iot_reproduction` to compare the input hash, fold metrics and prediction digest without publishing individual predictions. Timing and RSS depend on hardware and workload. The synthetic `verify_reference.py` defaults must not be used as a comparison against BoT-IoT.
