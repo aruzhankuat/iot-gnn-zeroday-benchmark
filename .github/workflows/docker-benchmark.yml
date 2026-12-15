@@ -1,0 +1,52 @@
+name: Docker Resource Benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/docker-benchmark.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docker-benchmark:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t iot-benchmark .
+
+      - name: Run constrained benchmark
+        shell: bash
+        run: |
+          mkdir -p ci-docker-results
+
+          docker run --rm \
+            --cpus=1 \
+            --memory=512m \
+            --memory-swap=512m \
+            -v "$PWD/ci-docker-results:/app/output" \
+            -v "$PWD/results/synthetic:/app/reference:ro" \
+            iot-benchmark sh -ec '
+              set -- $(cat /sys/fs/cgroup/cpu.max)
+              test "$1" = "$2"
+              test "$(cat /sys/fs/cgroup/memory.max)" = 536870912
+              test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
+
+              python -m unittest -v test_benchmark
+              python run_all.py --out output/benchmark --repeats 30
+              python verify_reference.py --reference reference --candidate output/benchmark
+
+              cat /sys/fs/cgroup/memory.peak
+              cat /sys/fs/cgroup/memory.events
+            ' 2>&1 | tee ci-docker-results/docker.log
+
+      - name: Save Docker results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-benchmark-results
+          path: ci-docker-results/
