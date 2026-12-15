@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "scope": "fresh preprocessing of all four raw CSVs in the same environment, byte-identical normalized CSV and provenance; separate fresh training and 30 measured timing calls per fold/model on the same normalized sample; not constrained Docker or independent capture validation",
+  "raw_preparation_byte_identical": true,
+  "normalized_csv_sha256": "fc812d8d4baa4f98d788368e34888e1bb9b9a62ded88e86e7677202896018041",
+  "provenance_sha256": "d4685b1f38d38b94b41f00f37bb063ef8eccb8d88e8d16ee1610c9faae1a1aba",
+  "normalized_benchmark_data_sha256": "ef4a99f12fd7b28027d2e9d7e0a3be0021e7ab2e07ff8d51cdfe76ce64a9a1a6",
+  "classification_checks": 50,
+  "predictions_verified": 81970,
+  "timing_observations": 1500,
+  "warmups": 3,
+  "repeats": 30,
+  "raw_source_hashes": [
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_1.csv",
+      "sha256": "3940b549851ac2ce0335f3075c8308b060ecfea8973b104060e5e30867c438e3"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_2.csv",
+      "sha256": "1f87b8f1528a3357c9fb74d9d728d798f1996441805c668675cb82403c73d168"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_3.csv",
+      "sha256": "3f05d6827ece70b38d4fd90a9ae3a94a549bc8884fd990be1326f263cc29a747"
+    },
+    {
+      "name": "UNSW_2018_IoT_Botnet_Full5pc_4.csv",
+      "sha256": "ba7f6b36638246d0fde33a0ba31a0d243bfa700b1e71aebfae7e0346c076a8c9"
+    }
+  ]
+}

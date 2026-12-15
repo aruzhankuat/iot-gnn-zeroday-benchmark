@@ -1,0 +1,20 @@
+{
+  "data": "user-supplied normalized CSV",
+  "data_sha256": "ef4a99f12fd7b28027d2e9d7e0a3be0021e7ab2e07ff8d51cdfe76ce64a9a1a6",
+  "seed": 42,
+  "window": 1000,
+  "warmup": 3,
+  "repeats": 30,
+  "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "logical_cpus": 5,
+  "numpy": "2.3.5",
+  "pandas": "2.2.3",
+  "scipy": "1.17.0",
+  "sklearn": "1.8.0",
+  "psutil": "7.2.2",
+  "benchmark_scope": "in-memory sorted flow table to predictions; excludes input capture, disk I/O, sorting, batch collection and training",
+  "cpu.max": "400000 100000",
+  "memory.max": "4294967296"
+}

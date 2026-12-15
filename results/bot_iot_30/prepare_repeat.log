@@ -1,0 +1,13 @@
+family
+reconnaissance/service_scan      1997
+ddos/tcp                         1996
+dos/tcp                          1987
+dos/udp                          1987
+ddos/udp                         1984
+reconnaissance/os_fingerprint    1980
+dos/http                         1485
+ddos/http                         989
+benign                            477
+theft/keylogging                   73
+theft/data_exfiltration             6
+EXIT:0
