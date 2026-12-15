@@ -1,0 +1,8 @@
+criterion,observed,threshold,operator,meets_numeric_target,scope
+End-to-end latency reduction,-0.03526191365580944,0.3,>=,False,descriptive
+Raw weight reduction,0.75,0.4,>=,True,weights only
+Full head payload reduction,0.19999999999999996,0.4,>=,False,includes scales and bias
+INT8 precision,0.730316230182543,0.92,>=,False,descriptive
+Attack-class F1 drop,0.002030963399932917,0.02,<=,True,descriptive
+Graph F1 gain,0.2010172215958015,0.15,>=,True,descriptive
+FPR change,-0.48943865740740744,0.0,<=,True,descriptive

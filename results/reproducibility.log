@@ -1,0 +1,1 @@
+PASS: data hash, class counts, per-fold classification metrics and predictions match. Latency/RSS are hardware-dependent and were not compared.

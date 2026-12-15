@@ -1,0 +1,17 @@
+test_calibration (test_benchmark.Tests.test_calibration) ... ok
+test_graph (test_benchmark.Tests.test_graph) ... ok
+test_split (test_benchmark.Tests.test_split) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.937s
+
+OK
+family
+benign                 100
+fixture/synthetic_1    100
+fixture/synthetic_2    100
+fixture/synthetic_3    100
+fixture/synthetic_4    100
+fixture/synthetic_5    100
+fixture/synthetic_6    100
+Artificial-schema CSV import test: PASS (not real BoT-IoT)

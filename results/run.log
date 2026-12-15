@@ -1,0 +1,22 @@
+Fold: synthetic_1 train 5328 test 1872
+Fold: synthetic_2 train 5328 test 1872
+Fold: synthetic_3 train 5328 test 1872
+Fold: synthetic_4 train 5328 test 1872
+Fold: synthetic_5 train 5328 test 1872
+Fold: synthetic_6 train 5328 test 1872
+Saved results/synthetic
+                   f1  macro_f1  precision  recall     fpr  head_ms  total_ms  head_bytes  serialized_bytes
+model                                                                                                      
+Flat-LR        0.6018    0.5253     0.4507  0.9088  0.6920   0.0175    1.1302        20.0      7.570000e+02
+Random Forest  0.6206    0.5877     0.4822  0.8729  0.5849  12.9729   14.2663         NaN      2.426398e+06
+Graph-1hop     0.7306    0.7536     0.6319  0.8738  0.3163   0.0212    9.4418        20.0      7.570000e+02
+Graph-FP32     0.8028    0.8303     0.7332  0.8968  0.2025   0.0218    9.3412        20.0      7.570000e+02
+Graph-INT8     0.8008    0.8284     0.7303  0.8961  0.2052   0.0500    9.6705        16.0      8.200000e+02
+             f1_gain  f1_drop  total_latency_ratio
+family                                            
+synthetic_1   0.0986   0.0039               1.0212
+synthetic_2   0.1981   0.0062               1.0155
+synthetic_3   0.2192   0.0006               0.9688
+synthetic_4   0.2300   0.0023               1.0566
+synthetic_5   0.2320  -0.0003               1.1005
+synthetic_6   0.2282  -0.0005               1.0501

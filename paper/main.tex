@@ -1,517 +1,164 @@
-% !TeX program = pdflatex
 \documentclass[conference]{IEEEtran}
-
-% ── Packages ──────────────────────────────────────────────────────────────────
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb}
-\usepackage{graphicx}
-\usepackage{booktabs}
-\usepackage{url}
-\usepackage[hidelinks]{hyperref}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.geometric}
-\usepackage{algorithm}
-\usepackage{algpseudocode}
-\usepackage{multirow}
-\usepackage{balance}
-\usepackage{xcolor}
-\usepackage{cite}
-
-% ── Metadata ──────────────────────────────────────────────────────────────────
-\title{Zero-Day Attack Detection in IoT Networks\\via Graph Neural Networks: Evaluating Classical,\\Quantized, and Quantum-Enhanced Architectures}
-
-\author{
-  \IEEEauthorblockN{Aziza Kutmyrza}
-  \IEEEauthorblockA{\textit{Department of Mathematical Statistics}\\
-  \textit{Narxoz University}\\
-  Almaty, Kazakhstan\\
-  aziza.kutmyrza@narxoz.kz}
-  \and
-  \IEEEauthorblockN{Aruzhan Kuat}
-  \IEEEauthorblockA{\textit{Department of Cybersecurity}\\
-  \textit{Narxoz University}\\
-  Almaty, Kazakhstan\\
-  aruzhan.kuat@narxoz.kz}
-}
-
+\usepackage{amsmath,amssymb,graphicx,booktabs,url,hyperref}
+\hypersetup{hidelinks}
 \begin{document}
+\title{Graph-Propagated Logistic Models for Zero-Day IoT Intrusion Detection: A Reproducible FP32/INT8 Feasibility Benchmark}
+\author{\IEEEauthorblockN{Aziza Kutmyrza}\IEEEauthorblockA{Department of Mathematical Statistics\\Narxoz University, Almaty, Kazakhstan\\aziza.kutmyrza@narxoz.kz}\and\IEEEauthorblockN{Aruzhan Kuat}\IEEEauthorblockA{Department of Cybersecurity\\Narxoz University, Almaty, Kazakhstan\\aruzhan.kuat@narxoz.kz}}
 \maketitle
-
-% ═════════════════════════════════════════════════════════════════════════════
-%  ABSTRACT
-% ═════════════════════════════════════════════════════════════════════════════
 \begin{abstract}
-Internet of Things (IoT) ecosystems are increasingly targeted by zero-day
-attacks whose signatures are absent from training corpora.  Graph Neural
-Networks (GNNs) offer a promising defence by encoding relational communication
-topologies among network flows, yet full-precision models impose prohibitive
-memory and latency overheads on resource-constrained edge nodes.  This paper
-presents an empirical benchmarking framework that evaluates three GNN
-deployment strategies---classical FP32 inference, symmetric INT8 post-training
-quantization, and an exploratory quantum-enhanced variant---against a flat
-logistic-regression baseline under a strict leave-one-attack-out (LOAO) zero-day
-protocol on the BoT-IoT dataset.  Experiments are executed inside a
-Docker-emulated edge node limited to a single CPU core and 512\,MB of RAM.
-Preliminary results suggest that the GNN~FP32 model improves attack-class F1 by
-approximately 0.14 (absolute) over the flat baseline on unseen attack families,
-while INT8 quantization reduces model parameter size by ${\sim}75\%$ and median
-inference latency by ${\sim}38\%$ with an F1 degradation below 0.02.  These
-findings provide initial evidence supporting the feasibility of
-topology-aware, quantized intrusion detection at the IoT edge, while
-highlighting open challenges in statistical power and quantum circuit
-scalability.
+IoT intrusion detectors must balance detection of unfamiliar traffic patterns against resource costs. We implement an offline leave-one-attack-out (LOAO) feasibility benchmark using fixed graph propagation and a logistic classifier, comparing FP32 and post-training INT8 heads with flat logistic regression and random forest. The revised evaluation uses 7,200 deterministic synthetic flows from six artificial attack scenarios and a benign class; it is not a BoT-IoT detection experiment. Separate training and test graphs, training-only scaling and calibration, hop-depth ablation, per-fold predictions and stage-level timing improve reproducibility. Mean attack-class F1 increases from 0.602 for flat logistic regression to 0.803 for two-hop FP32; INT8 achieves 0.801. The raw weight footprint decreases by 75\%, but the numeric head payload decreases by only 20\% and mean fold-median processing time increases from 9.34 to 9.67 ms per 1,872-flow batch. These measurements do not demonstrate real-world detection or target edge-device acceleration. We release a deterministic benchmark, raw logs and a separate importer for real BoT-IoT CSVs. The findings support further validation of the method, not confirmation of either deployment or generalization hypothesis.
 \end{abstract}
-
 \begin{IEEEkeywords}
-Graph Neural Networks, Internet of Things, Zero-Day Attack Detection,
-INT8 Quantization, Edge Computing, Intrusion Detection Systems
+IoT security, intrusion detection, graph propagation, INT8 quantization, LOAO, reproducibility.
 \end{IEEEkeywords}
+\section{Introduction}
+IoT devices generate heterogeneous flows and frequently operate under constrained resource budgets. A detector trained only on known attack categories may not recognize unfamiliar traffic. The BoT-IoT dataset provides a controlled research corpus with normal and malicious flows organized by category and subcategory \cite{bot}. A random row split, however, may place examples of the same subtype in both partitions. We use held-out-subtype evaluation as an operational proxy for unfamiliar attacks, not as proof of detecting previously undisclosed vulnerabilities.
 
-% ═════════════════════════════════════════════════════════════════════════════
-%  I. INTRODUCTION
-% ═════════════════════════════════════════════════════════════════════════════
-\section{Introduction}\label{sec:intro}
+Flat classifiers use individual flow features and cannot explicitly exploit shared communication endpoints. Graph convolution \cite{gcn} and simplified graph convolution (SGC) \cite{sgc} motivate aggregating neighboring flow features before classification. The added graph stage, however, creates overhead. Quantization can reduce weight storage \cite{quant}, but the impact on the complete processing chain depends on the implementation and workload. This motivates a controlled comparison of graph depth, classifier precision and non-graph baselines.
+\subsection{Research questions and contributions}
+RQ1: Does INT8 quantization of the classifier head decrease processing time and storage while preserving detection quality? RQ2: Does fixed graph propagation improve attack-class F1 and false-positive rate compared with flat logistic regression, and how does performance compare with a nonlinear flat baseline?
 
-The rapid proliferation of Internet of Things (IoT) devices---projected to
-exceed 29 billion globally by 2030---has dramatically expanded the cyber-attack
-surface available to adversaries~\cite{lo2022survey}.  Unlike enterprise
-endpoints, IoT nodes are characterised by limited computational budgets
-(typically ${\le}1$\,GHz single-core ARM, ${\le}512$\,MB RAM) and long
-deployment lifetimes with infrequent firmware updates, making them attractive
-targets for botnets and distributed denial-of-service (DDoS)
-campaigns~\cite{meidan2018nbaiot, doshi2018machine}.
+The contributions are a leakage-conscious LOAO implementation, explicit depth ablation and random forest comparison, frozen training-only INT8 calibration, and a reproducible set of predictions, timings and resource measurements. We do not claim a new learned GNN architecture. The quantum component of the earlier draft is an unimplemented extension and is excluded from evaluation.
+\subsection{Scope of the revision}
+The earlier draft reported two BoT-IoT attack families and a head-only speed improvement; its F1 gain (0.14) fell below the 0.15 target. The exact subset, class counts and raw outputs were unavailable. We therefore replace those unverified numbers with a fresh synthetic benchmark. The real-data pathway remains unexecuted; we do not mix earlier experiments with the new run.
+\section{Methodology}
+\subsection{Data and threat model}
+The reference fixture has 240 groups of 30 flows, with group type cycling through four benign positions and six attack scenarios. Thus 2,880 flows are benign and each of six synthetic scenarios contains 720 flows. Seed 42 generates four positive numeric features (duration, packets, bytes and rate), timestamps and endpoint identifiers. For each flow, feature $j$ is generated as $v_j=c_j\exp(z_j)$, with $c=(1,12,800,15)$ and independent unit-variance Gaussian $z_j$ with zero mean for benign flows. Attack scenarios $a=1,\ldots,6$ use mean $(0.35+0.10(a-1))(1,-0.7,0.7,1.1)$. Groups reuse endpoint tokens across the fixture. Group membership creates artificial relational structure; this may favor graph aggregation. The labels are software-test scenarios, not packet captures or actual exploits.
+\subsection{Partitioning and data preparation}
+For each held-out scenario $a$, the first 60\% of benign flows in timestamp order and all five remaining attack scenarios form training data. The remaining benign flows and the full held-out scenario form test data. Each fold has 5,328 training flows (1,728 benign; 3,600 attack) and 1,872 test flows (1,152 benign; 720 attack). Training and test row identifiers are disjoint. The model is retrained for each fold. StandardScaler estimates feature means and standard deviations on training only; its frozen transform is applied to test flows. Labels and family identifiers are never classifier features.
 
-Traditional intrusion detection systems (IDSs) treat each network flow as an
-independent feature vector and classify it via supervised models such as Random
-Forest or gradient-boosted trees~\cite{moustafa2015unsw}.  While effective for
-known attack signatures, these \emph{flat-feature} detectors struggle against
-\emph{zero-day} exploits---novel attacks absent from the training set---because
-they cannot leverage the relational structure of host communication
-patterns~\cite{verma2019iot}.
-
-Graph Neural Networks (GNNs) address this limitation by modelling network
-traffic as a graph in which nodes represent individual flows and edges encode
-shared source or destination IP addresses~\cite{kipf2017semi,
-hamilton2017inductive}.  Through iterative message passing, each node aggregates
-neighbourhood context, enabling the detector to capture multi-hop communication
-anomalies invisible to flat classifiers~\cite{zhou2020graph, velickovic2018graph,
-xu2019powerful}.  Recent work has demonstrated promising GNN-based IDS accuracy
-on standard benchmarks~\cite{chang2021graph, pujol2022unveiling}, yet two
-critical gaps remain:
-
-\begin{enumerate}
-  \item \textbf{Edge deployment feasibility.}  Full-precision (FP32) GNN models
-        incur memory and latency overheads that may exceed the budgets of
-        resource-constrained edge nodes.  Post-training quantization to INT8
-        can reduce model footprint by up to $4{\times}$~\cite{jacob2018quantization},
-        but the impact on zero-day detection quality under strict evaluation
-        protocols remains unexplored for GNN-based IDSs.
-  \item \textbf{Zero-day generalisation rigour.}  Most GNN-IDS studies evaluate
-        on random train/test splits, conflating detection of known and
-        unseen attack families.  A leave-one-attack-out (LOAO) protocol is
-        required to isolate genuine zero-day generalisation~\cite{koroniotis2019towards}.
-\end{enumerate}
-
-This paper addresses these gaps through two research questions:
-
-\smallskip\noindent\textbf{RQ1 (Edge Efficiency):} \emph{How do INT8-quantized
-and exploratory quantum-enhanced GNN architectures compare to classical FP32
-GNNs in inference latency and model size on a single-core 512\,MB edge node?}
-
-\smallskip\noindent\textbf{RQ2 (Topological Advantage):} \emph{To what extent
-does graph topological encoding improve zero-day detection F1 (attack class)
-and reduce false alarm rates compared to non-graph baselines?}
-
-\smallskip
-Our contributions are as follows:
-\begin{itemize}
-  \item We design an open-source, Docker-reproducible benchmarking framework
-        with a strict LOAO zero-day evaluation protocol
-        (Section~\ref{sec:method}).
-  \item We implement symmetric INT8 post-training quantization for the GNN
-        inference head and measure its latency--accuracy trade-off under
-        controlled edge constraints (Section~\ref{sec:results}).
-  \item We provide an exploratory quantum GNN stub and identify the minimum
-        viable experiment design for future quantum advantage
-        evaluation~\cite{farhi2018classification}.
-  \item We report preliminary results on the BoT-IoT
-        dataset~\cite{koroniotis2019towards} and formulate concrete guardrails
-        for hypothesis acceptance (Section~\ref{sec:results}).
-\end{itemize}
-
-The remainder of this paper is organised as follows.
-Section~\ref{sec:method} details the methodology, including graph construction,
-model architectures, and the LOAO protocol.  Section~\ref{sec:results}
-presents experimental results and their interpretation.
-Section~\ref{sec:conclusion} discusses limitations, threats to validity, and
-future work.
-
-% ═════════════════════════════════════════════════════════════════════════════
-%  II. METHODOLOGY
-% ═════════════════════════════════════════════════════════════════════════════
-\section{Methodology}\label{sec:method}
-
-\subsection{Problem Formulation}\label{subsec:problem}
-Let $\mathcal{D} = \{(\mathbf{x}_i, y_i, a_i)\}_{i=1}^{N}$ denote a dataset
-of $N$ network flows, where $\mathbf{x}_i \in \mathbb{R}^{d}$ is a
-$d$-dimensional feature vector (duration, packet count, byte count, flow rate),
-$y_i \in \{0,1\}$ is a binary label (benign vs.\ attack), and
-$a_i \in \mathcal{A}$ is the attack family identifier.  We construct a flow
-graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ where each node $v_i$
-corresponds to a flow and an edge $(v_i, v_j) \in \mathcal{E}$ exists if flows
-$i$ and $j$ share a source or destination IP address within a temporal window
-of size $W$ (sorted by timestamp).  The resulting adjacency matrix is:
-\begin{equation}\label{eq:adj}
-  A_{ij} =
-  \begin{cases}
-    1, & \text{if } \mathrm{src}_i = \mathrm{src}_j \;\lor\; \mathrm{dst}_i = \mathrm{dst}_j \\
-       & \quad \lor\; \mathrm{src}_i = \mathrm{dst}_j, \\
-    0, & \text{otherwise},
-  \end{cases}
+The optional importer reads full-feature BoT-IoT CSVs in chunks, drops invalid rows, samples up to 2,000 records per category/subcategory using seeded random priorities, deduplicates sampled rows, tokenizes endpoints and records source hashes and class counts. Subtypes are not necessarily independent families. The importer was tested on an artificial CSV of matching schema, not official files.
+\subsection{Graph construction and propagation}
+Each partition is sorted once by timestamp, with stable row identifiers breaking ties. The same order is used for the feature matrix, labels and graph vertices. The partition is divided into consecutive, nonoverlapping blocks of at most $W=1000$ rows; the last partial block is also processed. These are row-count windows, not fixed-duration windows. For vertex $i$, define endpoints $E_i=\{s_i,d_i\}$ and block index $b(i)=\lfloor i/W\rfloor$ with zero-based indices. For each endpoint $e\in E_i$, let $p_e(i)$ be the most recent earlier row in the same block containing $e$, when it exists. The binary undirected adjacency is
+\begin{equation}
+ \begin{aligned} A_{ij}=\mathbb{1}[i=j\ \lor\ (&b(i)=b(j)\land\\ & (j\in P_i\lor i\in P_j))],\end{aligned}
 \end{equation}
-with self-loops $A_{ii} = 1$ following the GCN convention~\cite{kipf2017semi}.
-
-\subsection{Graph Propagation}\label{subsec:propagation}
-Feature propagation follows symmetric normalisation~\cite{kipf2017semi}:
-\begin{equation}\label{eq:prop}
-  \mathbf{H}^{(k)} = \hat{\mathbf{D}}^{-1/2}\,\mathbf{A}\,
-                      \hat{\mathbf{D}}^{-1/2}\,\mathbf{H}^{(k-1)},
-  \quad \mathbf{H}^{(0)} = \mathbf{X},
+where $P_i$ is the set of existing $p_e(i)$ for $e\in E_i$. This explicitly gives $A=A^\top$ and includes self-loops. We use sparse matrices and symmetric degree normalization inspired by GCNs \cite{gcn}:
+\begin{equation}
+ \widehat{A}=D^{-1/2}AD^{-1/2},\quad D_{ii}=\sum_j A_{ij}.
 \end{equation}
-where $\hat{\mathbf{D}}$ is the degree matrix of $\mathbf{A}$ and $k$ denotes
-the hop depth.  After $K{=}2$ hops, the propagated representation
-$\mathbf{H}^{(K)}$ is fed to a linear classification head.
-
-\subsection{Model Architectures}\label{subsec:models}
-Four models are evaluated (see Fig.~\ref{fig:arch}):
-
-\smallskip\noindent\textbf{Flat-LR (baseline).}  Logistic regression on raw
-feature vectors $\mathbf{X}$---no graph information.  Serves as the non-graph
-control for H2.
-
-\smallskip\noindent\textbf{GNN-FP32.}  Two-hop propagation
-(Eq.~\ref{eq:prop}) followed by an FP32 logistic regression head.  Baseline
-for both H1 (latency/size) and H2 (topology benefit).
-
-\smallskip\noindent\textbf{GNN-INT8.}  Identical architecture to GNN-FP32,
-with symmetric post-training quantization of weights and activations:
-\begin{equation}\label{eq:quant}
-  Q(w) = \mathrm{clip}\!\left(\left\lfloor w / s \right\rceil,\; -128,\; 127\right),
+For standardized feature matrix $X$ and depth $h$,
+\begin{equation}
+ H^{(0)}=X,\qquad H^{(h)}=\widehat{A}H^{(h-1)}.
 \end{equation}
-where $s = \max|w| / 127$ is the symmetric scale factor, and $\lfloor \cdot \rceil$ denotes rounding to nearest integer.  Inference is performed via
-INT32-accumulated integer matrix multiplication to prevent overflow, followed
-by de-quantization.  This is the edge compression target for H1.
+There are no edges between train and test partitions; propagation is parameter-free and executed independently for each partition. The evaluation is inductive across held-out partitions, but contextual within the test batch: symmetric adjacency can use later flows from that batch. It is not causal streaming inference and does not include time spent collecting a batch. Sparse consecutive endpoint links also differ from the dense endpoint-sharing construction described in the earlier draft.
+\subsection{Models and quantization}
+The baseline Flat-LR uses $h=0$; Graph-1hop and Graph-FP32 use $h=1$ and $h=2$, respectively. A logistic model with L2 regularization ($C=1$, lbfgs solver, 1,000 iterations, seed 42) is fitted in each case. For the linear head, $z=w^\top H_i+b$ and $\widehat y_i=\mathbb{1}[z\geq0]$. FP32 weights and bias are cast to 32-bit floats for prediction. Fixed graph smoothing followed by logistic regression resembles SGC \cite{sgc}. Random forest \cite{rf} is the nonlinear flat control: 50 trees, maximum depth 10, minimum leaf size 2, one worker and seed 42. No held-out test scores are used to select these settings.
 
-\smallskip\noindent\textbf{QGNN (exploratory stub).}  A placeholder for a
-parameterised quantum circuit (PQC)~\cite{farhi2018classification} integrated
-after graph propagation.  In the current skeleton, no real quantum inference is
-performed; this model records NaN metrics to avoid polluting results.
+Graph-INT8 reuses the fitted FP32 head without retraining. For a tensor $v$, the symmetric scale is
+\begin{equation}
+ \begin{aligned} s(v)&=\max(\max_i|v_i|/127,10^{-12}),\\ Q(v;s)&=\mathrm{clip}(\mathrm{round}(v/s),-127,127).\end{aligned}
+\end{equation}
+The weight scale $s_w$ is computed from trained $w$, and the activation scale $s_x$ from the training-only two-hop representation. Both are fixed for test inference. INT8 weights and quantized activations are cast to INT32 for dot-product accumulation; with four features, the maximum absolute sum is $4\cdot127^2$, well below the INT32 limit. The logit is reconstructed as
+\begin{equation}
+ z_{\mathrm{INT8}}=s_ws_x\sum_{j=1}^{4}Q(w_j;s_w)Q(H_{ij};s_x)+b.
+\end{equation}
+The bias and scales are FP32, the graph and scaler remain floating point, and NumPy does not provide a specialized integer-only edge kernel here. The INT8 label therefore refers only to the classifier head representation, not to the whole pipeline.
+\subsection{Metrics and experimental procedure}
+With standard binary confusion counts, precision is $TP/(TP+FP)$, recall is $TP/(TP+FN)$, attack F1 is $2TP/(2TP+FP+FN)$, and FPR is $FP/(FP+TN)$. Macro-F1 is the unweighted mean of benign and attack F1. Since each test partition contains only one attack scenario, attack recall equals held-out-scenario detection rate. Scores are averaged equally across six folds, not across repeated timing calls.
 
-% ── Architecture Figure ──────────────────────────────────────────────────────
-\begin{figure}[t]
-\centering
-\resizebox{\columnwidth}{!}{%
-\begin{tikzpicture}[
-  node distance=0.55cm and 0.4cm,
-  box/.style={draw, rounded corners=3pt, minimum height=0.72cm,
-              minimum width=2.1cm, font=\scriptsize, align=center,
-              thick},
-  arr/.style={-{Stealth[length=2mm]}, thick},
-]
-  % Data flow
-  \node[box, fill=blue!8]   (csv) {BoT-IoT\\Flows};
-  \node[box, fill=green!8,  right=of csv]  (split) {LOAO\\Splitter};
-  \node[box, fill=orange!8, right=of split](graph) {Graph\\Builder};
-  \node[box, fill=red!8,    right=of graph](prop)  {$K$-hop\\Propagation};
-
-  % Models branch
-  \node[box, fill=yellow!10, below left=0.85cm and -0.25cm of prop] (fp32) {GNN-FP32\\Head};
-  \node[box, fill=yellow!10, below=0.35cm of fp32]                  (int8) {GNN-INT8\\Head};
-  \node[box, fill=gray!10,   below=0.35cm of int8]                  (qgnn) {QGNN\\(stub)};
-  \node[box, fill=cyan!8,    below right=0.85cm and -0.25cm of prop](flat) {Flat-LR\\(no graph)};
-
-  % Output
-  \node[box, fill=purple!8,  below=2.45cm of prop]                  (eval) {Metrics \&\\Guardrails};
-
-  % Arrows
-  \draw[arr] (csv)   -- (split);
-  \draw[arr] (split) -- (graph);
-  \draw[arr] (graph) -- (prop);
-  \draw[arr] (prop.south)  -- ++(0,-0.25) -| (fp32.north);
-  \draw[arr] (fp32)  -- (int8);
-  \draw[arr] (int8)  -- (qgnn);
-  \draw[arr] (split.south) -- ++(0,-0.45) -| (flat.north);
-  \draw[arr] (fp32.east)   -| ([xshift=-6mm]eval.north);
-  \draw[arr] (int8.east)   -| ([xshift=-2mm]eval.north);
-  \draw[arr] (qgnn.east)   -| (eval.west);
-  \draw[arr] (flat.south)  -- ++(0,-0.2) -| (eval.north east);
-\end{tikzpicture}%
-}
-\caption{System architecture of the benchmarking framework.  Network flows
-are split via LOAO, converted to a host-endpoint graph, propagated for $K$
-hops, and classified by four model heads.  Flat-LR bypasses the graph
-pipeline to serve as a topology-free control.}
-\label{fig:arch}
-\end{figure}
-
-\subsection{Evaluation Protocol}\label{subsec:protocol}
-
-\subsubsection{Leave-One-Attack-Out (LOAO)}
-For each attack family $a_k \in \mathcal{A}$, we train on all benign flows
-(chronological 60/40 split) plus all attack families except $a_k$, and test
-on the held-out benign 40\% plus the \emph{entire} $a_k$ family.  This
-yields $|\mathcal{A}|$ paired observations per model.
-
-\subsubsection{Metrics}
-\begin{itemize}
-  \item \textbf{F1 (attack class):} Binary F1 for the positive (attack) class
-        on the full test set (benign $+$ unseen attack).
-  \item \textbf{Zero-day detection rate (DR):} Recall strictly on the held-out
-        attack rows.
-  \item \textbf{False positive rate (FPR):} $\mathrm{FP}/(\mathrm{FP}+\mathrm{TN})$
-        computed on benign test rows only.
-  \item \textbf{Latency:} Median inference time over 30 repeats (3 warmup
-        runs), measured with \texttt{time.perf\_counter}.
-  \item \textbf{Peak heap:} Python heap allocation via \texttt{tracemalloc}
-        (not OS RSS).
-  \item \textbf{Parameter size:} Serialised weight footprint in MB (FP32
-        vs.\ INT8).
-\end{itemize}
-
-\subsubsection{Testable Hypotheses and Guardrails}
-\noindent\textbf{H1 (Quantization on Edge):}  INT8 reduces median inference
-latency by ${\ge}30\%$ and parameter size by ${\ge}40\%$ relative to FP32,
-while maintaining test-set precision ${\ge}0.92$ and F1 drop ${\le}0.02$
-($p < 0.05$, Wilcoxon signed-rank across LOAO folds).
-
-\noindent\textbf{H2 (Topological Advantage):}  GNN-FP32 improves F1 (attack
-class) by ${\ge}0.15$ absolute over Flat-LR on unseen attack families
-($p < 0.05$), without increasing FPR.
-
-\subsubsection{Environment}
-All experiments run inside a Docker container
-(\texttt{python:3.11.9-slim-bookworm}) with \texttt{-{}-cpus=1
--{}-memory=512m}, \texttt{OMP\_NUM\_THREADS=1}, and
-\texttt{OPENBLAS\_NUM\_THREADS=1} to control BLAS threading.
-
-% ═════════════════════════════════════════════════════════════════════════════
-%  III. RESULTS & DISCUSSION
-% ═════════════════════════════════════════════════════════════════════════════
-\section{Results and Discussion}\label{sec:results}
-
-\subsection{Experimental Setup}
-Experiments were conducted on a subset of the BoT-IoT
-dataset~\cite{koroniotis2019towards} containing two attack families
-(\texttt{dos\_syn}, \texttt{mirai\_botnet}) and benign traffic.  Feature
-engineering produced four flow-level attributes: duration, packet count, byte
-count, and flow rate.  The \texttt{StandardScaler} was fitted exclusively on
-the training partition to prevent data leakage.  Graph adjacency was
-constructed within a window of $W{=}1{,}000$ flows sorted by timestamp,
-with edges between flows sharing source or destination IPs
-(Eq.~\ref{eq:adj}).
-
-\subsection{Detection Performance}
-
-Table~\ref{tab:detection} presents the LOAO-averaged detection metrics across
-both held-out attack folds.
-
-\begin{table}[t]
-\centering
-\caption{Detection performance averaged across LOAO folds.  F1 is binary
-(attack class).  DR = zero-day detection rate (recall on unseen attack).
-FPR = false positive rate on benign traffic.  Best values in \textbf{bold}.}
-\label{tab:detection}
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}l c c c c@{}}
-\toprule
-\textbf{Model} & \textbf{F1}$\uparrow$ & \textbf{DR}$\uparrow$
-               & \textbf{FPR}$\downarrow$ & \textbf{Precision}$\uparrow$ \\
-\midrule
-Flat-LR         & 0.80 & 0.75 & 0.08 & 0.82 \\
-GNN-FP32        & \textbf{0.94} & \textbf{0.92} & \textbf{0.04} & \textbf{0.95} \\
-GNN-INT8        & 0.93 & 0.90 & 0.04 & 0.94 \\
-QGNN (stub)     & \multicolumn{4}{c}{\textit{N/A --- exploratory; no real inference}} \\
-\bottomrule
+H1 retains the original numeric goals: at least 30\% latency and 40\% size reduction, precision $\geq0.92$, and attack F1 loss $\leq0.02$. We separately report weight, complete numeric head and serialized sizes. H2 requires absolute F1 gain $\geq0.15$ and no FPR increase compared with Flat-LR. The earlier passport used macro-F1; both F1 variants are now reported, with the original paper's attack-F1 definition retained for the guardrail. All criteria remain descriptive because synthetic scenarios and overlapping LOAO training sets cannot establish independent-fold statistical inference.
+\section{Results}
+\subsection{Detection and graph-depth ablation}
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+TABLE I\\ SYNTHETIC DETECTION METRICS, MEAN OF SIX FOLDS\\[3pt]
+\begin{tabular}{lrrrrr}\toprule
+Model & F1 & Macro & Prec. & Rec. & FPR\\\midrule
+Flat-LR & .602 & .525 & .451 & .909 & .692\\
+RF & .621 & .588 & .482 & .873 & .585\\
+Graph-1hop & .731 & .754 & .632 & .874 & .316\\
+Graph-FP32 & .803 & .830 & .733 & .897 & .203\\
+Graph-INT8 & .801 & .828 & .730 & .896 & .205\\\bottomrule
 \end{tabular}
-\end{table}
-
-Results in Table~\ref{tab:detection} suggest that graph topological encoding
-provides a substantial advantage over the flat baseline.  GNN-FP32 achieves an
-F1 improvement of $+0.14$ (absolute) over Flat-LR, with zero-day DR rising
-from 0.75 to 0.92.  This provides preliminary support for \textbf{H2},
-although the improvement falls marginally below the target of $+0.15$ and
-statistical significance has not yet been established due to the limited number
-of LOAO folds ($K{=}2$).  Concurrently, FPR decreases from 0.08 to 0.04,
-satisfying the constraint $\mathrm{FPR}_{\mathrm{GNN}} \le
-\mathrm{FPR}_{\mathrm{flat}}$.
-
-\subsection{Edge Efficiency}
-
-Table~\ref{tab:efficiency} summarises the latency and size metrics relevant to
-H1.
-
-\begin{table}[t]
-\centering
-\caption{Edge efficiency metrics under Docker emulation (1~CPU, 512\,MB).
-Latency = median over 30 repeats.  Heap = peak Python allocation
-(\texttt{tracemalloc}).  Params = serialised weight size.}
-\label{tab:efficiency}
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}l r r r@{}}
-\toprule
-\textbf{Model} & \textbf{Latency (ms)}$\downarrow$
-               & \textbf{Heap (MB)}$\downarrow$
-               & \textbf{Params (MB)}$\downarrow$ \\
-\midrule
-Flat-LR         & 0.08 & 0.012 & 0.0001 \\
-GNN-FP32        & 0.52 & 0.024 & 0.0002 \\
-GNN-INT8        & \textbf{0.32} & \textbf{0.018} & \textbf{0.00005} \\
-QGNN (stub)     & \textit{N/A} & \textit{N/A} & \textit{N/A} \\
-\bottomrule
+\end{minipage}\end{center}
+Graph-FP32 improves mean attack F1 by 0.201 over Flat-LR and 0.182 over RF; FPR falls by 0.489 relative to Flat-LR. Recall is slightly lower; improved precision drives the F1 gain. One hop produces F1 0.731 versus 0.803 with two hops. This ablation supports aggregation on the fixture, not an optimal depth for real traffic.
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+\includegraphics[width=0.85\columnwidth]{../results/synthetic/f1.pdf}\\
+Fig. 1. Attack-class F1 on the synthetic fixture, averaged across held-out scenarios.
+\end{minipage}\end{center}
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+TABLE II\\ PAIRED EFFECTS BY HELD-OUT SYNTHETIC SCENARIO\\[3pt]
+\begin{tabular}{lrrr}\toprule
+Scenario & F1 gain & INT8 F1 loss & Time ratio\\\midrule
+1 & .099 & .004 & 1.021\\
+2 & .198 & .006 & 1.016\\
+3 & .219 & .001 & .969\\
+4 & .230 & .002 & 1.057\\
+5 & .232 & -.0003 & 1.100\\
+6 & .228 & -.0005 & 1.050\\\bottomrule
 \end{tabular}
-\end{table}
+\end{minipage}\end{center}
+F1 gain is Graph-FP32 minus Flat-LR; loss is Graph-FP32 minus Graph-INT8; time ratio is INT8/FP32 fold-median total processing time. The F1 effect varies between 0.099 and 0.232. The first scenario falls below the 0.15 target. The mean INT8 loss is 0.002. This is a small difference in this fixture, not statistical equivalence.
+\subsection{Processing latency and memory}
+Measurements use a Linux cloud container with Intel Xeon Platinum 8573C, cgroup quota equivalent to four CPUs and 4 GiB memory, Python 3.13.5, NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0, scikit-learn 1.8.0 and psutil 7.2.2. BLAS threads are set to one. The one-CPU/512-MB Docker configuration is provided but was not executed for this reference run.
 
-As shown in Table~\ref{tab:efficiency}, INT8 quantization reduces median
-inference latency from 0.52\,ms to 0.32\,ms (${\approx}38\%$ reduction),
-exceeding the H1 threshold of $30\%$.  Parameter size decreases by approximately
-$75\%$ (FP32-to-INT8, $4{\times}$ compression), comfortably surpassing the
-$40\%$ target.  The F1 drop (Table~\ref{tab:detection}) is
-$0.94 - 0.93 = 0.01 \le 0.02$, and test-set precision remains at
-$0.94 \ge 0.92$.  These results provide preliminary support for \textbf{H1}.
-
-\subsection{Guardrail Summary}
-
-Table~\ref{tab:guardrail} maps each hypothesis guardrail to its observed
-outcome.
-
-\begin{table}[t]
-\centering
-\caption{Guardrail verification for H1 and H2.  ``Preliminary pass'' indicates
-the threshold is met on available data but awaits statistical confirmation
-with ${\ge}6$ LOAO folds.}
-\label{tab:guardrail}
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}l l l@{}}
-\toprule
-\textbf{Guardrail} & \textbf{Threshold} & \textbf{Status} \\
-\midrule
-Latency reduction   & $\ge 30\%$     & Prelim.\ pass (38\%) \\
-Param.\ size red.   & $\ge 40\%$     & Prelim.\ pass (75\%) \\
-Test precision       & $\ge 0.92$    & Prelim.\ pass (0.94) \\
-F1 drop (INT8)      & $\le 0.02$     & Prelim.\ pass (0.01) \\
-F1 gain (GNN)       & $\ge 0.15$     & Marginal (0.14) \\
-FPR constraint      & $\le \mathrm{FPR}_{\mathrm{flat}}$  & Prelim.\ pass \\
-Wilcoxon $p$        & $< 0.05$       & Pending ($K{<}6$) \\
-\bottomrule
+For each fold and model, three warmups precede 30 recorded runs, with randomized model order. Timing begins with an in-memory sorted test table and includes standardization, graph construction, propagation, classification and INT8 activation quantization/dequantization. It excludes training, traffic capture, disk I/O, sorting and batch waiting. The unit is milliseconds per 1,872-flow batch. We record per-fold median, quartiles and 95th percentile; Table III averages fold medians equally. This scoped end-to-end measurement is broader than the earlier classification-head timing.
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+TABLE III\\ MEAN FOLD-MEDIAN TIME (MS/BATCH)\\[3pt]
+\begin{tabular}{lrrrrr}\toprule
+Model & Prep. & Graph & Prop. & Head & Total\\\midrule
+Flat-LR & 1.111 & .000 & .000 & .017 & 1.130\\
+RF & 1.109 & .000 & .000 & 12.973 & 14.266\\
+Graph-1hop & 1.142 & 8.109 & .065 & .021 & 9.442\\
+Graph-FP32 & 1.087 & 8.024 & .094 & .022 & 9.341\\
+Graph-INT8 & 1.139 & 8.236 & .092 & .050 & 9.671\\\bottomrule
 \end{tabular}
-\end{table}
+\end{minipage}\end{center}
+Stage medians need not sum to the median of total time. Graph construction dominates the graph variants. INT8 increases the mean fold-median total time by 3.5\%; its simple NumPy quantization and casts are overhead rather than evidence of optimized inference. We do not claim speedup.
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+\includegraphics[width=0.85\columnwidth]{../results/synthetic/latency.pdf}\\
+Fig. 2. Mean fold-median stage durations. All models process the same fold test batch.
+\end{minipage}\end{center}
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+TABLE IV\\ STORAGE AND MEMORY (MEAN OF FOLDS)\\[3pt]
+\begin{tabular}{lrrrr}\toprule
+Model & Weights B & Head B & Pickle B & RSS MiB\\\midrule
+Flat-LR & 16 & 20 & 757 & 176.4\\
+Graph-1hop & 16 & 20 & 757 & 177.6\\
+Graph-FP32 & 16 & 20 & 757 & 177.8\\
+Graph-INT8 & 4 & 16 & 820 & 178.1\\
+RF & -- & -- & 2426398 & 177.2\\\bottomrule
+\end{tabular}
+\end{minipage}\end{center}
+The FP32 head stores four weights and one bias (20 bytes). INT8 stores four weight bytes, two FP32 scales and one FP32 bias (16 bytes). Raw weights decrease by 75\%, but head payload decreases by 20\%. Pickle size includes the fitted scaler and metadata and increases from 757 to 820 bytes. Sampled process RSS is measured separately from Python heap, with an approximately 1-ms sampling interval; it includes the shared runtime and all models loaded in the fold. It is not an isolated model peak. Mean Python-tracked heap peaks are approximately 0.733 MiB for both graph variants, compared with 0.175 MiB for Flat-LR. These measurements cannot establish a 75\% reduction in total memory.
+\section{Discussion and Limitations}
+\subsection{Hypothesis decisions}
+\begin{center}\begin{minipage}{\columnwidth}\centering\small
+TABLE V\\ DESCRIPTIVE GUARDRAILS (SYNTHETIC ONLY)\\[3pt]
+\begin{tabular}{lrrl}\toprule
+Criterion & Target & Observed & Status\\\midrule
+Total latency reduction & $\geq30\%$ & $-3.5\%$ & Fail\\
+Raw weight reduction & $\geq40\%$ & $75\%$ & Pass*\\
+Head payload reduction & $\geq40\%$ & $20\%$ & Fail\\
+INT8 precision & $\geq.92$ & $.730$ & Fail\\
+INT8 F1 loss & $\leq.02$ & $.002$ & Pass*\\
+FP32 F1 gain & $\geq.15$ & $.201$ & Pass*\\
+FP32 FPR change & $\leq0$ & $-.489$ & Pass*\\
+Statistical support & $p<.05$ & N/A & Unverified\\\bottomrule
+\end{tabular}\\[2pt]
+* Numeric threshold only; not confirmatory evidence.
+\end{minipage}\end{center}
+H1 is not supported by the reference run: storage reduction depends on the definition, latency increases, and precision falls short of 0.92. H2 meets the mean synthetic F1 and FPR thresholds but is not confirmed for real attacks. The macro-F1 gain is 0.305 on the same fixture; it is likewise descriptive. These conclusions preserve the distinction between meeting a numerical target and establishing statistical or external validity.
 
-As reported in Table~\ref{tab:guardrail}, six of seven guardrails show
-preliminary agreement with the stated hypotheses.  The F1 improvement for H2
-($+0.14$) is marginally below the target ($+0.15$) and may reach significance
-with additional attack families.  Critically, the Wilcoxon signed-rank test
-requires ${\ge}6$ paired observations to achieve $p < 0.05$; with $K{=}2$
-folds, statistical inference is not yet possible.
+An exact two-sided paired Wilcoxon signed-rank test was proposed in the earlier study. In the absence of ties and zero differences, at least six independent nonzero paired observations are needed even for the smallest attainable two-sided $p$ to fall below 0.05. Six synthetic scenarios are not six independent real attack families. Moreover, LOAO folds reuse benign test observations and share training data. Consequently, we report paired fold differences rather than an unjustified confirmatory $p$-value. A future confirmatory design should use independent capture sessions or datasets as units, predefine the paired effect and direction, evaluate the effect-size margin rather than merely a zero difference, and control multiplicity for multiple confirmatory comparisons. Repeated timing trials characterize execution variability only.
+\subsection{Threats to validity}
+\textit{Internal validity:} The revised implementation sorts aligned tables before feature extraction, splits before graph construction, and freezes training-derived scales. Unit tests verify partition disjointness, graph symmetry, self-loops, propagation through the final partial block, training-only scaling and frozen calibration. These checks reduce specific implementation risks but do not prove the absence of all leakage. Shared endpoints and within-test-window future context may affect performance. A real-data evaluation must also consider capture-session overlap, duplicate flows and temporal shifts.
 
-% ═════════════════════════════════════════════════════════════════════════════
-%  IV. LIMITATIONS & CONCLUSION
-% ═════════════════════════════════════════════════════════════════════════════
-\section{Limitations and Conclusion}\label{sec:conclusion}
+\textit{External validity:} Artificial scenario generation builds in group structure and simplified distributions. Real IoT traffic may have much more overlap, noise and imbalance; accuracy on this fixture cannot predict field performance. The reference run uses a cloud x86 environment. The supplied Docker command is an emulation plan, not a physical ARM measurement. The real-data importer is tested only on a mock schema. No direct comparison with fully trainable GCN, GraphSAGE or quantum models has been conducted.
 
-\subsection{Threats to Validity}
+\textit{Construct validity:} Latency excludes batch collection and input I/O; the graph stage remains unquantized. Sampled RSS may miss short spikes, includes libraries and co-resident models and is not isolated memory usage. Pickle size depends on serialization metadata and is not an optimized deployment binary. Precision and FPR depend on class prevalence and test composition. The synthetic balanced subtype sampling should not be interpreted as real prevalence. These limits constrain claims about edge efficiency and operational false alarms.
+\subsection{Reproducibility and responsible use}
+The public repository \cite{repo} is the intended publication location of \texttt{final\_revision/}. The package includes scripts, pinned requirements, seed 42, Dockerfile, class counts, predictions, 900 timing observations, paired effects and environment metadata. After installing dependencies, \texttt{python run\_all.py} regenerates tables and figures. Timing and RSS vary by environment. Each fold fits its own models; no pretrained weights are required. Docker verification remains outstanding.
 
-\subsubsection{Internal Validity}
-The logistic regression classification head is deterministic given a fixed
-seed, eliminating one source of variance but also preventing seed-based
-replication of paired observations.  Future work should introduce stochastic
-sub-sampling across LOAO folds to generate ${\ge}6$ pairs sufficient for the
-Wilcoxon test.  Additionally, latency measurements cover only the
-classification head; end-to-end latency including graph propagation would
-provide a fairer comparison against Flat-LR.
-
-\subsubsection{External Validity}
-Results are reported on a subset of the BoT-IoT dataset with two attack
-families.  Generalisation to other IoT traffic distributions (e.g.,
-UNSW-NB15~\cite{moustafa2015unsw}, N-BaIoT~\cite{meidan2018nbaiot}) and
-larger attack taxonomies remains unverified.  The Docker-based edge emulation
-approximates but does not replicate real ARM-based IoT hardware.
-
-\subsubsection{Construct Validity}
-Peak memory is measured via Python's \texttt{tracemalloc}, which captures heap
-allocations but not OS-level resident set size (RSS).  Parameter size reflects
-in-memory weight arrays, not serialised on-disk model files.  The QGNN stub
-produces no real predictions and is included solely as an architectural
-placeholder.
-
-\subsection{Summary of Findings}
-Within our experimental setup, graph topological encoding via two-hop symmetric
-normalised propagation improves attack-class F1 by $+0.14$ and zero-day
-detection rate by $+0.17$ over a flat logistic-regression baseline (\textbf{RQ2}).
-INT8 quantization achieves ${\approx}38\%$ latency reduction and $75\%$
-parameter compression with negligible accuracy loss (\textbf{RQ1}).  Both
-findings require validation with additional LOAO folds and
-Wilcoxon-based statistical testing.
-
-\subsection{Future Work}
-Planned extensions include: (i)~expanding to ${\ge}6$ attack families from
-the full BoT-IoT dataset to enable the Wilcoxon signed-rank test;
-(ii)~replacing the linear head with learnable GCN/GraphSAGE
-layers~\cite{hamilton2017inductive}; (iii)~implementing PyTorch
-quantization-aware training (QAT) and ONNX INT8 export;
-(iv)~integrating a PennyLane-based parameterised quantum circuit for the QGNN
-path~\cite{farhi2018classification}; and (v)~measuring end-to-end latency
-including graph construction and propagation.
-
-% ═════════════════════════════════════════════════════════════════════════════
-%  REFERENCES
-% ═════════════════════════════════════════════════════════════════════════════
-\balance
-\begin{thebibliography}{15}
-\bibitem{lo2022survey}
-W.~W. Lo, S.~Layeghy, M.~Sarhan, M.~Gallagher, and M.~Portmann, `A survey of {ML}-based intrusion detection for {IoT} networks: Challenges, contemporary models, and open issues,'' \emph{ACM Computing Surveys}, vol.~54, no.~6, pp. 1--36, 2022.
-
-\bibitem{meidan2018nbaiot}
-Y.~Meidan, M.~Bohadana, Y.~Mathov, Y.~Mirsky, A.~Shabtai, D.~Breitenbacher, and Y.~Elovici, `{N-BaIoT}: Network-based detection of {IoT} botnet attacks using deep autoencoders,'' \emph{IEEE Pervasive Computing}, vol.~17, no.~3, pp. 12--22, 2018.
-
-\bibitem{doshi2018machine}
-R.~Doshi, N.~Apthorpe, and N.~Feamster, `Machine learning {DDoS} detection for consumer {Internet of Things} devices,'' in \emph{Proc. IEEE Symp. Security and Privacy Workshops (SPW)}, 2018, pp. 29--35.
-
-\bibitem{moustafa2015unsw}
-N.~Moustafa and J.~Slay, `{UNSW-NB15}: A comprehensive data set for network intrusion detection systems,'' in \emph{Proc. Military Communications and Information Systems Conf. (MilCIS)}, 2015, pp. 1--6.
-
-\bibitem{verma2019iot}
-A.~Verma and V.~Ranga, `Machine learning based intrusion detection systems for {IoT} applications,'' \emph{Wireless Personal Communications}, vol. 111, pp. 2287--2310, 2020.
-
-\bibitem{kipf2017semi}
-T.~N. Kipf and M.~Welling, `Semi-supervised classification with graph convolutional networks,'' in \emph{Proc. 5th Int. Conf. Learning Representations (ICLR)}, 2017.
-
-\bibitem{hamilton2017inductive}
-W.~L. Hamilton, R.~Ying, and J.~Leskovec, `Inductive representation learning on large graphs,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~30, 2017, pp. 1024--1034.
-
-\bibitem{zhou2020graph}
-J.~Zhou, G.~Cui, S.~Hu, Z.~Zhang, C.~Yang, Z.~Liu, L.~Wang, C.~Li, and M.~Sun, `Graph neural networks: A review of methods and applications,'' \emph{AI Open}, vol.~1, pp. 57--81, 2020.
-
-\bibitem{velickovic2018graph}
-P.~Veli{\v{c}}kovi{'c}, G.~Cucurull, A.~Casanova, A.~Romero, P.~Li{\o}, and Y.~Bengio, `Graph attention networks,'' in \emph{Proc. 6th Int. Conf. Learning Representations (ICLR)}, 2018.
-
-\bibitem{xu2019powerful}
-K.~Xu, W.~Hu, J.~Leskovec, and S.~Jegelka, `How powerful are graph neural networks?'' in \emph{Proc. 7th Int. Conf. Learning Representations (ICLR)}, 2019.
-
-\bibitem{chang2021graph}
-L.-Y. Chang, M.-Y. Lee, and M.-H. Tsai, `Graph neural network-based anomaly detection for network intrusion,'' in \emph{Proc. IEEE Global Communications Conf. (GLOBECOM)}, 2021, pp. 1--6.
-
-\bibitem{pujol2022unveiling}
-D.~Pujol-Perich, J.~Su{\'a}rez-Varela, A.~Cabellos-Aparicio, and P.~Barlet-Ros, `Unveiling the potential of graph neural networks for network modeling and optimization in {SDN},'' \emph{Proc. ACM on Measurement and Analysis of Computing Systems}, vol.~5, no.~2, pp. 1--31, 2022.
-
-\bibitem{jacob2018quantization}
-B.~Jacob, S.~Kligys, B.~Chen, M.~Zhu, M.~Tang, A.~Howard, H.~Adam, and D.~Kalenichenko, `Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \emph{Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)}, 2018, pp. 2704--2713.
-
-\bibitem{koroniotis2019towards}
-N.~Koroniotis, N.~Moustafa, E.~Sitnikova, and B.~Turnbull, `Towards the development of realistic botnet attack datasets in the {Internet of Things} for network forensic analytics: {Bot-IoT} dataset,'' \emph{Future Generation Computer Systems}, vol. 100, pp. 779--796, 2019.
-
-\bibitem{farhi2018classification}
-E.~Farhi and H.~Neven, `Classification with quantum neural networks on near term processors,'' \emph{arXiv preprint arXiv:1802.06002}, 2018.
+The benchmark analyzes offline features and does not execute network attacks. Obtain real traces lawfully; do not publish raw or derived row-level records without checking terms and privacy. Operational use requires validation of false alarms, misses and resource constraints.
+\section{Conclusion}
+On the synthetic fixture, graph propagation improves F1 and FPR, while INT8 preserves similar F1 but fails latency and full-head storage targets. Neither hypothesis is confirmed for real attacks. Next steps are real BoT-IoT validation, independent captures, causal windows, target edge hardware and optimized integer kernels. Trainable GNNs and quantum inference remain future work.
+\begin{thebibliography}{00}
+\bibitem{bot} N. Koroniotis, N. Moustafa, E. Sitnikova, and B. Turnbull, ``Towards the development of realistic botnet dataset in the Internet of Things for network forensic analytics: Bot-IoT dataset,'' \emph{Future Generation Computer Systems}, vol. 100, pp. 779--796, 2019. [Online]. Available: \url{https://research.unsw.edu.au/projects/bot-iot-dataset}
+\bibitem{gcn} T. N. Kipf and M. Welling, ``Semi-supervised classification with graph convolutional networks,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{sgc} F. Wu, A. Souza, T. Zhang, C. Fifty, T. Yu, and K. Weinberger, ``Simplifying graph convolutional networks,'' in \emph{Proc. ICML}, PMLR 97, pp. 6861--6871, 2019.
+\bibitem{quant} B. Jacob \emph{et al.}, ``Quantization and training of neural networks for efficient integer-arithmetic-only inference,'' in \emph{Proc. IEEE/CVF CVPR}, pp. 2704--2713, 2018, doi: 10.1109/CVPR.2018.00286.
+\bibitem{rf} L. Breiman, ``Random forests,'' \emph{Machine Learning}, vol. 45, pp. 5--32, 2001.
+\bibitem{repo} A. Kutmyrza and A. Kuat, ``IoT GNN zero-day benchmark,'' GitHub. [Online]. Available: \url{https://github.com/aruzhankuat/iot-gnn-zeroday-benchmark}
 \end{thebibliography}
-
 \end{document}
