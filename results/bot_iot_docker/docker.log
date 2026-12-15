@@ -1,0 +1,51 @@
+cpu.max: 100000 100000
+memory.max: 536870912
+memory.swap.max: 0
+test_calibration (test_benchmark.Tests.test_calibration) ... ok
+test_graph (test_benchmark.Tests.test_graph) ... ok
+test_split (test_benchmark.Tests.test_split) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.909s
+
+OK
+Fold: ddos/http train 13781 test 1180
+Fold: ddos/tcp train 12774 test 2187
+Fold: ddos/udp train 12786 test 2175
+Fold: dos/http train 13285 test 1676
+Fold: dos/tcp train 12783 test 2178
+Fold: dos/udp train 12783 test 2178
+Fold: reconnaissance/os_fingerprint train 12790 test 2171
+Fold: reconnaissance/service_scan train 12773 test 2188
+Fold: theft/data_exfiltration train 14764 test 197
+Fold: theft/keylogging train 14697 test 264
+Saved /app/output/benchmark
+                   f1  macro_f1  precision  recall     fpr  head_ms  total_ms  head_bytes  serialized_bytes
+model                                                                                                      
+Flat-LR        0.8097    0.4487     0.7549  0.9993  0.9534   0.0162    1.1339        20.0             757.0
+Random Forest  0.9300    0.9118     0.9169  0.9759  0.0560   5.0788    6.1954         NaN          318676.0
+Graph-1hop     0.8119    0.4758     0.7578  0.9992  0.9241   0.0191    7.9276        20.0             757.0
+Graph-FP32     0.8108    0.4767     0.7574  0.9822  0.9220   0.0194    7.9722        20.0             757.0
+Graph-INT8     0.8108    0.4767     0.7574  0.9822  0.9220   0.0525    8.0031        16.0             820.0
+                               f1_gain  f1_drop  total_latency_ratio
+family                                                              
+ddos/http                       0.0025      0.0               1.0013
+ddos/tcp                        0.0014      0.0               1.0078
+ddos/udp                        0.0014      0.0               1.0097
+dos/http                        0.0018      0.0               0.9962
+dos/tcp                         0.0014      0.0               0.9961
+dos/udp                         0.0014      0.0               1.0061
+reconnaissance/os_fingerprint  -0.0016      0.0               1.0060
+reconnaissance/service_scan     0.0021      0.0               1.0011
+theft/data_exfiltration        -0.0083      0.0               1.0088
+theft/keylogging                0.0082      0.0               1.0103
+PASS: data hash, class counts, per-fold metrics and prediction digest match.
+memory.peak: 143777792
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+sock_throttled 0
+PASS: constrained BoT-IoT benchmark

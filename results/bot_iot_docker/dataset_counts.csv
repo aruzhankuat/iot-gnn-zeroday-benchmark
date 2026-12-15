@@ -1,0 +1,12 @@
+family,label,flows
+benign,0,477
+ddos/http,1,989
+ddos/tcp,1,1996
+ddos/udp,1,1984
+dos/http,1,1485
+dos/tcp,1,1987
+dos/udp,1,1987
+reconnaissance/os_fingerprint,1,1980
+reconnaissance/service_scan,1,1997
+theft/data_exfiltration,1,6
+theft/keylogging,1,73
