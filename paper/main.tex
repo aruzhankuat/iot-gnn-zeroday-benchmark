@@ -6,7 +6,7 @@
 \author{\IEEEauthorblockN{Aziza Kutmyrza}\IEEEauthorblockA{Department of Mathematical Statistics\\Narxoz University, Almaty, Kazakhstan\\aziza.kutmyrza@narxoz.kz}\and\IEEEauthorblockN{Aruzhan Kuat}\IEEEauthorblockA{Department of Cybersecurity\\Narxoz University, Almaty, Kazakhstan\\aruzhan.kuat@narxoz.kz}}
 \maketitle
 \begin{abstract}
-IoT intrusion detectors must balance detection of unfamiliar traffic patterns against resource costs. We implement an offline leave-one-attack-out (LOAO) feasibility benchmark using fixed graph propagation and a logistic classifier, comparing FP32 and post-training INT8 heads with flat logistic regression and random forest. The revised evaluation uses 7,200 deterministic synthetic flows from six artificial attack scenarios and a benign class; it is not a BoT-IoT detection experiment. Separate training and test graphs, training-only scaling and calibration, hop-depth ablation, per-fold predictions and stage-level timing improve reproducibility. Mean attack-class F1 increases from 0.602 for flat logistic regression to 0.803 for two-hop FP32; INT8 achieves 0.801. The raw weight footprint decreases by 75\%, but the numeric head payload decreases by only 20\% and mean fold-median processing time increases from 9.34 to 9.67 ms per 1,872-flow batch. These measurements do not demonstrate real-world detection or target edge-device acceleration. We release a deterministic benchmark, raw logs and a separate importer for real BoT-IoT CSVs. The findings support further validation of the method, not confirmation of either deployment or generalization hypothesis.
+IoT intrusion detectors must balance recognition of unfamiliar traffic patterns against resource costs. We compare fixed graph propagation with logistic classification in FP32 and INT8 against flat logistic regression and random forest under offline leave-one-attack-out (LOAO) evaluation. We use two separate datasets: a deterministic 7,200-flow synthetic fixture with six artificial scenarios and a seeded, deduplicated 14,961-flow sample drawn from all four full-feature 5\% BoT-IoT CSVs (3,668,522 input records), with ten held-out attack subtypes. On synthetic data, graph FP32 improves mean attack-class F1 from 0.602 to 0.803. On BoT-IoT, the corresponding gain is only 0.001 (0.810 versus 0.811); random forest achieves the highest F1 (0.930) and markedly lower false-positive rate (0.056 versus 0.922 for graph FP32). INT8 preserves the observed BoT-IoT predictions and reduces raw weight storage by 75\%, but numeric head storage falls by only 20\% and mean fold-median processing latency changes from 9.039 to 9.044 ms. Both datasets pass Docker verification under one CPU and 512 MiB. Neither pre-specified hypothesis is confirmed. The benchmark documents sampling, separate partition graphs, frozen training-only calibration, baselines and raw timing measurements. These results are descriptive evidence on a sampled research corpus, not proof of deployment readiness or real-world zero-day detection.
 \end{abstract}
 \begin{IEEEkeywords}
 IoT security, intrusion detection, graph propagation, INT8 quantization, LOAO, reproducibility.
@@ -20,14 +20,34 @@ RQ1: Does INT8 quantization of the classifier head decrease processing time and 
 
 The contributions are a leakage-conscious LOAO implementation, explicit depth ablation and random forest comparison, frozen training-only INT8 calibration, and a reproducible set of predictions, timings and resource measurements. We do not claim a new learned GNN architecture. The quantum component of the earlier draft is an unimplemented extension and is excluded from evaluation.
 \subsection{Scope of the revision}
-The earlier draft reported two BoT-IoT attack families and a head-only speed improvement; its F1 gain (0.14) fell below the 0.15 target. The exact subset, class counts and raw outputs were unavailable. We therefore replace those unverified numbers with a fresh synthetic benchmark. The real-data pathway remains unexecuted; we do not mix earlier experiments with the new run.
+We replace the earlier unverified numbers with separate synthetic and recorded-traffic experiments. The original BoT-IoT subset is not reconstructed.
 \section{Methodology}
 \subsection{Data and threat model}
-The reference fixture has 240 groups of 30 flows, with group type cycling through four benign positions and six attack scenarios. Thus 2,880 flows are benign and each of six synthetic scenarios contains 720 flows. Seed 42 generates four positive numeric features (duration, packets, bytes and rate), timestamps and endpoint identifiers. For each flow, feature $j$ is generated as $v_j=c_j\exp(z_j)$, with $c=(1,12,800,15)$ and independent unit-variance Gaussian $z_j$ with zero mean for benign flows. Attack scenarios $a=1,\ldots,6$ use mean $(0.35+0.10(a-1))(1,-0.7,0.7,1.1)$. Groups reuse endpoint tokens across the fixture. Group membership creates artificial relational structure; this may favor graph aggregation. The labels are software-test scenarios, not packet captures or actual exploits.
+The synthetic fixture has 240 groups of 30 flows: 2,880 benign and 720 per artificial scenario. Seed 42 generates four positive numeric features (duration, packets, bytes and rate), timestamps and endpoint identifiers. For each flow, feature $j$ is generated as $v_j=c_j\exp(z_j)$, with $c=(1,12,800,15)$ and independent unit-variance Gaussian $z_j$ with zero mean for benign flows. Attack scenarios $a=1,\ldots,6$ use mean $(0.35+0.10(a-1))(1,-0.7,0.7,1.1)$. Groups reuse endpoint tokens across the fixture. Group membership creates artificial relational structure; this may favor graph aggregation. The labels are software-test scenarios, not packet captures or actual exploits.
 \subsection{Partitioning and data preparation}
 For each held-out scenario $a$, the first 60\% of benign flows in timestamp order and all five remaining attack scenarios form training data. The remaining benign flows and the full held-out scenario form test data. Each fold has 5,328 training flows (1,728 benign; 3,600 attack) and 1,872 test flows (1,152 benign; 720 attack). Training and test row identifiers are disjoint. The model is retrained for each fold. StandardScaler estimates feature means and standard deviations on training only; its frozen transform is applied to test flows. Labels and family identifiers are never classifier features.
 
-The optional importer reads full-feature BoT-IoT CSVs in chunks, drops invalid rows, samples up to 2,000 records per category/subcategory using seeded random priorities, deduplicates sampled rows, tokenizes endpoints and records source hashes and class counts. Subtypes are not necessarily independent families. The importer was tested on an artificial CSV of matching schema, not official files.
+The BoT-IoT extension reads all four official full-feature 5\% CSVs (3,668,522 valid input rows). Using seed 42, the importer samples up to 2,000 valid rows per category/subcategory with random priorities, removes duplicate sampled rows and tokenizes endpoints. It saves SHA-256 input hashes and exact counts. The resulting sample has 14,961 flows: 477 benign and 14,484 malicious. Table I reports the subtype composition; the ten subtypes belong to four broad malicious categories (DoS, DDoS, reconnaissance and theft), not ten independent attack families. The class prevalence and sparse sampling are not representative of production networks.
+
+For the real-data run, the same chronological benign split yields 286 training and 191 test benign flows. Each fold holds out one complete sampled subtype and trains on the other nine. Test batches range from 197 to 2,188 flows, depending on subtype. Sampling precedes the split and changes the original traffic adjacency; only within-sample graph relationships are evaluated. No capture-session isolation is asserted.
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+TABLE I\\ BOT-IOT SAMPLE COUNTS BY SUBTYPE\\[1pt]
+\begin{tabular}{lrr}\toprule
+Subtype & Input & Sample\\\midrule
+Benign & 477 & 477\\
+DDoS / HTTP & 989 & 989\\
+DDoS / TCP & 977380 & 1996\\
+DDoS / UDP & 948255 & 1984\\
+DoS / HTTP & 1485 & 1485\\
+DoS / TCP & 615800 & 1987\\
+DoS / UDP & 1032975 & 1987\\
+Recon. / OS fingerprint & 17914 & 1980\\
+Recon. / Service scan & 73168 & 1997\\
+Theft / Data exfiltration & 6 & 6\\
+Theft / Keylogging & 73 & 73\\\midrule
+Total & 3668522 & 14961\\\bottomrule
+\end{tabular}
+\end{minipage}\par\vspace{2pt}
 \subsection{Graph construction and propagation}
 Each partition is sorted once by timestamp, with stable row identifiers breaking ties. The same order is used for the feature matrix, labels and graph vertices. The partition is divided into consecutive, nonoverlapping blocks of at most $W=1000$ rows; the last partial block is also processed. These are row-count windows, not fixed-duration windows. For vertex $i$, define endpoints $E_i=\{s_i,d_i\}$ and block index $b(i)=\lfloor i/W\rfloor$ with zero-based indices. For each endpoint $e\in E_i$, let $p_e(i)$ be the most recent earlier row in the same block containing $e$, when it exists. The binary undirected adjacency is
 \begin{equation}
@@ -55,13 +75,13 @@ The weight scale $s_w$ is computed from trained $w$, and the activation scale $s
 \end{equation}
 The bias and scales are FP32, the graph and scaler remain floating point, and NumPy does not provide a specialized integer-only edge kernel here. The INT8 label therefore refers only to the classifier head representation, not to the whole pipeline.
 \subsection{Metrics and experimental procedure}
-With standard binary confusion counts, precision is $TP/(TP+FP)$, recall is $TP/(TP+FN)$, attack F1 is $2TP/(2TP+FP+FN)$, and FPR is $FP/(FP+TN)$. Macro-F1 is the unweighted mean of benign and attack F1. Since each test partition contains only one attack scenario, attack recall equals held-out-scenario detection rate. Scores are averaged equally across six folds, not across repeated timing calls.
+Precision is $TP/(TP+FP)$, recall is $TP/(TP+FN)$, attack F1 is $2TP/(2TP+FP+FN)$, and FPR is $FP/(FP+TN)$. Macro-F1 is the unweighted mean of benign and attack F1. Since each test partition contains only one attack scenario, attack recall equals held-out-scenario detection rate. Scores are averaged equally across six synthetic or ten BoT-IoT folds separately, not across repeated timing calls.
 
-H1 retains the original numeric goals: at least 30\% latency and 40\% size reduction, precision $\geq0.92$, and attack F1 loss $\leq0.02$. We separately report weight, complete numeric head and serialized sizes. H2 requires absolute F1 gain $\geq0.15$ and no FPR increase compared with Flat-LR. The earlier passport used macro-F1; both F1 variants are now reported, with the original paper's attack-F1 definition retained for the guardrail. All criteria remain descriptive because synthetic scenarios and overlapping LOAO training sets cannot establish independent-fold statistical inference.
+H1 retains the original numeric goals: at least 30\% latency and 40\% size reduction, precision $\geq0.92$, and attack F1 loss $\leq0.02$. We separately report weight, complete numeric head and serialized sizes. H2 requires absolute F1 gain $\geq0.15$ and no FPR increase compared with Flat-LR. The earlier passport used macro-F1; both F1 variants are now reported, with the original paper's attack-F1 definition retained for the guardrail. All criteria remain descriptive because LOAO training sets overlap and benign test observations are reused.
 \section{Results}
-\subsection{Detection and graph-depth ablation}
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-TABLE I\\ SYNTHETIC DETECTION METRICS, MEAN OF SIX FOLDS\\[3pt]
+\subsection{Detection performance}
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+TABLE II\\ SYNTHETIC DETECTION METRICS (SIX FOLDS)\\[1pt]
 \begin{tabular}{lrrrrr}\toprule
 Model & F1 & Macro & Prec. & Rec. & FPR\\\midrule
 Flat-LR & .602 & .525 & .451 & .909 & .692\\
@@ -70,89 +90,75 @@ Graph-1hop & .731 & .754 & .632 & .874 & .316\\
 Graph-FP32 & .803 & .830 & .733 & .897 & .203\\
 Graph-INT8 & .801 & .828 & .730 & .896 & .205\\\bottomrule
 \end{tabular}
-\end{minipage}\end{center}
-Graph-FP32 improves mean attack F1 by 0.201 over Flat-LR and 0.182 over RF; FPR falls by 0.489 relative to Flat-LR. Recall is slightly lower; improved precision drives the F1 gain. One hop produces F1 0.731 versus 0.803 with two hops. This ablation supports aggregation on the fixture, not an optimal depth for real traffic.
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-\includegraphics[width=0.85\columnwidth]{../results/synthetic/f1.pdf}\\
-Fig. 1. Attack-class F1 on the synthetic fixture, averaged across held-out scenarios.
-\end{minipage}\end{center}
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-TABLE II\\ PAIRED EFFECTS BY HELD-OUT SYNTHETIC SCENARIO\\[3pt]
-\begin{tabular}{lrrr}\toprule
-Scenario & F1 gain & INT8 F1 loss & Time ratio\\\midrule
-1 & .099 & .004 & 1.021\\
-2 & .198 & .006 & 1.016\\
-3 & .219 & .001 & .969\\
-4 & .230 & .002 & 1.057\\
-5 & .232 & -.0003 & 1.100\\
-6 & .228 & -.0005 & 1.050\\\bottomrule
+\end{minipage}\par\vspace{2pt}
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+TABLE III\\ BOT-IOT DETECTION METRICS (TEN FOLDS)\\[1pt]
+\begin{tabular}{lrrrrr}\toprule
+Model & F1 & Macro & Prec. & Rec. & FPR\\\midrule
+Flat-LR & .8097 & .4487 & .7549 & .9993 & .9534\\
+RF & .9300 & .9118 & .9169 & .9759 & .0560\\
+Graph-1hop & .8119 & .4758 & .7578 & .9992 & .9241\\
+Graph-FP32 & .8108 & .4767 & .7574 & .9822 & .9220\\
+Graph-INT8 & .8108 & .4767 & .7574 & .9822 & .9220\\\bottomrule
 \end{tabular}
-\end{minipage}\end{center}
-F1 gain is Graph-FP32 minus Flat-LR; loss is Graph-FP32 minus Graph-INT8; time ratio is INT8/FP32 fold-median total processing time. The F1 effect varies between 0.099 and 0.232. The first scenario falls below the 0.15 target. The mean INT8 loss is 0.002. This is a small difference in this fixture, not statistical equivalence.
-\subsection{Processing latency and memory}
-Measurements use a Linux cloud container with Intel Xeon Platinum 8573C, cgroup quota equivalent to four CPUs and 4 GiB memory, Python 3.13.5, NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0, scikit-learn 1.8.0 and psutil 7.2.2. BLAS threads are set to one. The one-CPU/512-MB Docker configuration is provided but was not executed for this reference run.
+\end{minipage}\par\vspace{2pt}
+On the synthetic fixture, two-hop FP32 improves mean attack F1 by 0.201 over Flat-LR, and FPR falls by 0.489. On BoT-IoT, graph FP32 yields only a 0.0010 F1 gain, and the FPR remains very high (92.20\%). One-hop propagation performs marginally better in attack F1. Random forest achieves F1 0.9300 and macro-F1 0.9118; its FPR is 5.60\%. Thus the strong synthetic topology benefit does not transfer to the sampled recorded traffic. High attack-class F1 for the logistic variants coexists with frequent benign false alarms because the test sets are often attack-dominated. Macro-F1 and FPR are essential to interpreting this result.
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+\includegraphics[width=0.76\columnwidth]{../results/bot_iot/comparison.pdf}\\
+Fig. 1. Mean attack-class F1 on synthetic and sampled BoT-IoT traffic. The evaluations use different class compositions and are not pooled.
+\end{minipage}\par\vspace{2pt}
+Per-fold effects are provided in the repository. The FP32 minus Flat-LR attack F1 differences range from -0.0083 to 0.0082, below the 0.15 target in every real-data fold. INT8 and FP32 predictions match in this run, and their fold-level F1 losses are zero. This does not demonstrate equivalence beyond the observed sample. Very small theft subtypes make their scores particularly uncertain.
+\subsection{Processing latency and resource usage}
+Both experiments ran on a Linux cloud container, Intel Xeon Platinum 8573C, four-CPU-equivalent cgroup quota and 4 GiB RAM, with one BLAS thread. Software versions are Python 3.13.5, NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0, scikit-learn 1.8.0 and psutil 7.2.2. A separate synthetic Docker run used a one-CPU quota and 512 MiB limit. All three tests and reference classification checks passed; cgroup memory peak was 133.35 MiB, with zero OOM kills. FP32/INT8 processing times were 8.781/8.819 ms per batch (30 repeats). BoT-IoT also passed under these limits (AMD EPYC 7763); peak cgroup memory was 137.12 MiB with zero OOM kills. FP32/INT8 processing times were 7.972/8.003 ms per batch (1,500 timings across all models and folds).
 
-For each fold and model, three warmups precede 30 recorded runs, with randomized model order. Timing begins with an in-memory sorted test table and includes standardization, graph construction, propagation, classification and INT8 activation quantization/dequantization. It excludes training, traffic capture, disk I/O, sorting and batch waiting. The unit is milliseconds per 1,872-flow batch. We record per-fold median, quartiles and 95th percentile; Table III averages fold medians equally. This scoped end-to-end measurement is broader than the earlier classification-head timing.
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-TABLE III\\ MEAN FOLD-MEDIAN TIME (MS/BATCH)\\[3pt]
+Three warmups precede 30 recorded calls per model and fold on both datasets, with seeded randomized model order. The respective experiments contain 900 and 1,500 recorded calls. The original five-repeat BoT-IoT run is retained separately. Timing begins with a sorted in-memory table and covers standardization, graph construction, propagation and prediction, including INT8 quantization and dequantization. Capture, sorting, disk I/O, waiting for a batch and training are excluded. Table IV reports equal-weight averages of fold medians, in ms per batch; batch sizes differ across BoT-IoT folds. Timing variability and p95 remain descriptive.
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+TABLE IV\\ BOT-IOT MEAN FOLD-MEDIAN TIME (MS/BATCH)\\[1pt]
 \begin{tabular}{lrrrrr}\toprule
 Model & Prep. & Graph & Prop. & Head & Total\\\midrule
-Flat-LR & 1.111 & .000 & .000 & .017 & 1.130\\
-RF & 1.109 & .000 & .000 & 12.973 & 14.266\\
-Graph-1hop & 1.142 & 8.109 & .065 & .021 & 9.442\\
-Graph-FP32 & 1.087 & 8.024 & .094 & .022 & 9.341\\
-Graph-INT8 & 1.139 & 8.236 & .092 & .050 & 9.671\\\bottomrule
+Flat-LR & 1.320 & 0.001 & 0.000 & 0.020 & 1.344\\
+RF & 1.334 & 0.001 & 0.000 & 5.521 & 6.942\\
+Graph-1hop & 1.353 & 7.489 & 0.072 & 0.021 & 9.048\\
+Graph-FP32 & 1.324 & 7.432 & 0.104 & 0.021 & 9.039\\
+Graph-INT8 & 1.295 & 7.458 & 0.103 & 0.058 & 9.044\\\bottomrule
 \end{tabular}
-\end{minipage}\end{center}
-Stage medians need not sum to the median of total time. Graph construction dominates the graph variants. INT8 increases the mean fold-median total time by 3.5\%; its simple NumPy quantization and casts are overhead rather than evidence of optimized inference. We do not claim speedup.
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-\includegraphics[width=0.85\columnwidth]{../results/synthetic/latency.pdf}\\
-Fig. 2. Mean fold-median stage durations. All models process the same fold test batch.
-\end{minipage}\end{center}
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-TABLE IV\\ STORAGE AND MEMORY (MEAN OF FOLDS)\\[3pt]
-\begin{tabular}{lrrrr}\toprule
-Model & Weights B & Head B & Pickle B & RSS MiB\\\midrule
-Flat-LR & 16 & 20 & 757 & 176.4\\
-Graph-1hop & 16 & 20 & 757 & 177.6\\
-Graph-FP32 & 16 & 20 & 757 & 177.8\\
-Graph-INT8 & 4 & 16 & 820 & 178.1\\
-RF & -- & -- & 2426398 & 177.2\\\bottomrule
-\end{tabular}
-\end{minipage}\end{center}
-The FP32 head stores four weights and one bias (20 bytes). INT8 stores four weight bytes, two FP32 scales and one FP32 bias (16 bytes). Raw weights decrease by 75\%, but head payload decreases by 20\%. Pickle size includes the fitted scaler and metadata and increases from 757 to 820 bytes. Sampled process RSS is measured separately from Python heap, with an approximately 1-ms sampling interval; it includes the shared runtime and all models loaded in the fold. It is not an isolated model peak. Mean Python-tracked heap peaks are approximately 0.733 MiB for both graph variants, compared with 0.175 MiB for Flat-LR. These measurements cannot establish a 75\% reduction in total memory.
+\end{minipage}\par\vspace{2pt}
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+\includegraphics[width=0.76\columnwidth]{../results/bot_iot_30/latency.pdf}\\
+Fig. 2. BoT-IoT mean fold-median stage times. Component medians need not sum to the median total.
+\end{minipage}\par\vspace{2pt}
+Graph construction dominates the graph variants. INT8 increases observed mean fold-median processing time by 0.053\% on BoT-IoT (6.1\% in the earlier five-repeat run); on synthetic data it increases from 9.34 to 9.67 ms (3.5\%). The prototype's NumPy integer casts and scaling are not optimized edge kernels. These observations do not establish a hardware speed advantage.
+Raw weights decrease from 16 to 4 bytes (75\%); including FP32 bias and two scales, the numeric head decreases from 20 to 16 bytes (20\%). Pickle bytes increase from 757 to 820. Mean sampled RSS is 179.65 MiB (FP32) and 179.87 MiB (INT8). Sampled RSS includes co-resident models and libraries and may miss brief peaks. Python-tracked heap peaks are approximately 0.513 MiB for each graph variant. No claim of 75\% total-memory saving is made.
 \section{Discussion and Limitations}
 \subsection{Hypothesis decisions}
-\begin{center}\begin{minipage}{\columnwidth}\centering\small
-TABLE V\\ DESCRIPTIVE GUARDRAILS (SYNTHETIC ONLY)\\[3pt]
+\par\noindent\begin{minipage}{\columnwidth}\centering\small
+TABLE V\\ DESCRIPTIVE GUARDRAILS (BOT-IOT)\\[1pt]
 \begin{tabular}{lrrl}\toprule
 Criterion & Target & Observed & Status\\\midrule
-Total latency reduction & $\geq30\%$ & $-3.5\%$ & Fail\\
+Latency reduction & $\geq30\%$ & $-0.053\%$ & Fail\\
 Raw weight reduction & $\geq40\%$ & $75\%$ & Pass*\\
 Head payload reduction & $\geq40\%$ & $20\%$ & Fail\\
-INT8 precision & $\geq.92$ & $.730$ & Fail\\
-INT8 F1 loss & $\leq.02$ & $.002$ & Pass*\\
-FP32 F1 gain & $\geq.15$ & $.201$ & Pass*\\
-FP32 FPR change & $\leq0$ & $-.489$ & Pass*\\
+INT8 precision & $\geq.92$ & $.7574$ & Fail\\
+INT8 F1 loss & $\leq.02$ & $0$ & Pass*\\
+FP32 F1 gain & $\geq.15$ & $.0010$ & Fail\\
+FP32 FPR change & $\leq0$ & $-.0314$ & Pass*\\
 Statistical support & $p<.05$ & N/A & Unverified\\\bottomrule
 \end{tabular}\\[2pt]
 * Numeric threshold only; not confirmatory evidence.
-\end{minipage}\end{center}
-H1 is not supported by the reference run: storage reduction depends on the definition, latency increases, and precision falls short of 0.92. H2 meets the mean synthetic F1 and FPR thresholds but is not confirmed for real attacks. The macro-F1 gain is 0.305 on the same fixture; it is likewise descriptive. These conclusions preserve the distinction between meeting a numerical target and establishing statistical or external validity.
+\end{minipage}\par\vspace{2pt}
+H1 fails the timing, full-head storage and precision criteria, despite preserving F1 and reducing raw weights. H2 fails its effect-size target in the recorded-traffic sample; its macro-F1 gain is also modest (0.0280). Neither hypothesis is confirmed. Synthetic H2 meets its numerical F1 and FPR thresholds but is not evidence of real-data generalization.
 
-An exact two-sided paired Wilcoxon signed-rank test was proposed in the earlier study. In the absence of ties and zero differences, at least six independent nonzero paired observations are needed even for the smallest attainable two-sided $p$ to fall below 0.05. Six synthetic scenarios are not six independent real attack families. Moreover, LOAO folds reuse benign test observations and share training data. Consequently, we report paired fold differences rather than an unjustified confirmatory $p$-value. A future confirmatory design should use independent capture sessions or datasets as units, predefine the paired effect and direction, evaluate the effect-size margin rather than merely a zero difference, and control multiplicity for multiple confirmatory comparisons. Repeated timing trials characterize execution variability only.
+The earlier plan proposed a paired Wilcoxon signed-rank test. Ten subtype folds are not ten independent families: training partitions overlap, benign test observations are reused, and recorded flows may share capture sessions. A confirmatory p-value is therefore not claimed. Repeated timing measurements are not independent attack observations. Independent capture sessions and pre-specified effect-size tests are needed for confirmatory inference.
 \subsection{Threats to validity}
-\textit{Internal validity:} The revised implementation sorts aligned tables before feature extraction, splits before graph construction, and freezes training-derived scales. Unit tests verify partition disjointness, graph symmetry, self-loops, propagation through the final partial block, training-only scaling and frozen calibration. These checks reduce specific implementation risks but do not prove the absence of all leakage. Shared endpoints and within-test-window future context may affect performance. A real-data evaluation must also consider capture-session overlap, duplicate flows and temporal shifts.
+\textit{Internal validity:} Separate sorted graphs, training-only feature scaling and frozen quantization scales reduce specific leakage risks. Unit tests in the code check row disjointness, graph symmetry and calibration. Nevertheless, within-test-batch future context and shared endpoints remain; the method is not causal streaming inference. Sampling before graph construction changes neighborhood relationships, and session independence has not been established.
 
-\textit{External validity:} Artificial scenario generation builds in group structure and simplified distributions. Real IoT traffic may have much more overlap, noise and imbalance; accuracy on this fixture cannot predict field performance. The reference run uses a cloud x86 environment. The supplied Docker command is an emulation plan, not a physical ARM measurement. The real-data importer is tested only on a mock schema. No direct comparison with fully trainable GCN, GraphSAGE or quantum models has been conducted.
+\textit{External validity:} The synthetic fixture builds in group structure that can favor graph aggregation. BoT-IoT is a controlled research corpus; this experiment uses a bounded sample, not all original records for training, and contains only 477 benign records and very small theft subtypes. Subtype holdout is a proxy for unfamiliar attacks, not a guarantee of detecting novel exploits. The high FPR of graph variants limits operational applicability. Physical edge hardware, trainable GCN/GraphSAGE and quantum models remain untested.
 
-\textit{Construct validity:} Latency excludes batch collection and input I/O; the graph stage remains unquantized. Sampled RSS may miss short spikes, includes libraries and co-resident models and is not isolated memory usage. Pickle size depends on serialization metadata and is not an optimized deployment binary. Precision and FPR depend on class prevalence and test composition. The synthetic balanced subtype sampling should not be interpreted as real prevalence. These limits constrain claims about edge efficiency and operational false alarms.
+\textit{Construct validity:} Processing latency excludes capture, I/O, sorting and batch collection. RSS is not isolated model memory; serialized byte counts depend on the runtime. Timing comparisons across datasets reflect different batch compositions; variation across runs limits hardware claims. Detection metrics are conditional on the sampled class distribution.
 \subsection{Reproducibility and responsible use}
-The public repository \cite{repo} is the intended publication location of \texttt{final\_revision/}. The package includes scripts, pinned requirements, seed 42, Dockerfile, class counts, predictions, 900 timing observations, paired effects and environment metadata. After installing dependencies, \texttt{python run\_all.py} regenerates tables and figures. Timing and RSS vary by environment. Each fold fits its own models; no pretrained weights are required. Docker verification remains outstanding.
-
-The benchmark analyzes offline features and does not execute network attacks. Obtain real traces lawfully; do not publish raw or derived row-level records without checking terms and privacy. Operational use requires validation of false alarms, misses and resource constraints.
+The project repository \cite{repo} provides pinned dependencies, seed 42, scripts, synthetic reference artifacts, BoT-IoT source hashes and aggregate outputs. The real-data run is regenerated from locally obtained official CSVs using \texttt{prepare\_data.py} with cap 2000 and \texttt{run\_all.py} with \texttt{--csv} and \texttt{--repeats 30}; exact commands are in the README. Synthetic GitHub Actions and constrained Docker checks passed, matching the data hash, class counts, metrics and predictions (logs in \texttt{results/docker/}); a full BoT-IoT rerun matched all 81,970 predictions and 50 fold/model metric sets and completed 1,500 timing calls. Repeated raw-data preparation produced byte-identical output and provenance. Constrained BoT-IoT also matched the input hash, counts, fold metrics and prediction digest (\texttt{results/bot\_iot\_docker/}). Raw endpoint-level data and individual real-data predictions are not distributed in the public update. No network traffic is generated by this offline benchmark. No pretrained weights are required because models are fitted per fold.
 \section{Conclusion}
-On the synthetic fixture, graph propagation improves F1 and FPR, while INT8 preserves similar F1 but fails latency and full-head storage targets. Neither hypothesis is confirmed for real attacks. Next steps are real BoT-IoT validation, independent captures, causal windows, target edge hardware and optimized integer kernels. Trainable GNNs and quantum inference remain future work.
+Fixed graph propagation improves detection on the synthetic fixture but yields negligible F1 gain and high FPR on sampled BoT-IoT traffic. Random forest is the strongest evaluated classifier by mean F1 on the recorded sample. INT8 retains the observed FP32 predictions and saves raw weight bytes but fails the broader latency and head-size goals. Both hypotheses remain unconfirmed. Future work should investigate class imbalance, independent capture sessions, causal graph construction, optimized integer kernels and measured edge-device performance.
 \begin{thebibliography}{00}
 \bibitem{bot} N. Koroniotis, N. Moustafa, E. Sitnikova, and B. Turnbull, ``Towards the development of realistic botnet dataset in the Internet of Things for network forensic analytics: Bot-IoT dataset,'' \emph{Future Generation Computer Systems}, vol. 100, pp. 779--796, 2019. [Online]. Available: \url{https://research.unsw.edu.au/projects/bot-iot-dataset}
 \bibitem{gcn} T. N. Kipf and M. Welling, ``Semi-supervised classification with graph convolutional networks,'' in \emph{Proc. ICLR}, 2017.
